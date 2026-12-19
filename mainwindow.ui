@@ -21,14 +21,6 @@
    </layout>
   </widget>
   <widget class="QMenuBar" name="menubar">
-   <property name="geometry">
-    <rect>
-     <x>0</x>
-     <y>0</y>
-     <width>1055</width>
-     <height>30</height>
-    </rect>
-   </property>
    <widget class="QMenu" name="menuFile">
     <property name="title">
      <string>File</string>
@@ -42,6 +34,7 @@
     <addaction name="actionOpen"/>
     <addaction name="menu_Recent_Files"/>
     <addaction name="actionClose"/>
+    <addaction name="actionRefresh"/>
     <addaction name="actionSave_Image"/>
     <addaction name="separator"/>
     <addaction name="action_Quit"/>
@@ -602,6 +595,17 @@
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actionRefresh">
+   <property name="icon">
+    <iconset theme="QIcon::ThemeIcon::ViewRefresh"/>
+   </property>
+   <property name="text">
+    <string>&amp;Refresh</string>
+   </property>
+   <property name="shortcut">
+    <string>F5</string>
    </property>
   </action>
  </widget>

@@ -73,6 +73,7 @@ type MainWindowUi struct {
 	actionAbout                *qt.QAction
 	actionPrevious_Scene       *qt.QAction
 	actionNext_scene           *qt.QAction
+	actionRefresh              *qt.QAction
 }
 
 // NewMainWindowUi creates all Qt widget classes for MainWindow.
@@ -332,6 +333,12 @@ func NewMainWindowUi() *MainWindowUi {
 	icon18 := qt.QIcon_FromTheme("go-next")
 	ui.actionNext_scene.SetIcon(icon18)
 	/* miqt-uic: no handler for QAction property 'menuRole' */
+	ui.actionRefresh = qt.NewQAction()
+	actionRefresh__objectName := qt.NewQAnyStringView3("actionRefresh")
+	ui.actionRefresh.SetObjectName(*actionRefresh__objectName)
+	actionRefresh__objectName.Delete() // setter copied value
+	icon19 := qt.QIcon_FromTheme("view-refresh")
+	ui.actionRefresh.SetIcon(icon19)
 	ui.centralwidget = qt.NewQWidget(ui.MainWindow.QWidget)
 	centralwidget__objectName := qt.NewQAnyStringView3("centralwidget")
 	ui.centralwidget.SetObjectName(*centralwidget__objectName)
@@ -353,7 +360,6 @@ func NewMainWindowUi() *MainWindowUi {
 	menubar__objectName := qt.NewQAnyStringView3("menubar")
 	ui.menubar.SetObjectName(*menubar__objectName)
 	menubar__objectName.Delete() // setter copied value
-	ui.menubar.Resize(1055, 30)
 	ui.menuFile = qt.NewQMenu(ui.menubar.QWidget)
 	menuFile__objectName := qt.NewQAnyStringView3("menuFile")
 	ui.menuFile.SetObjectName(*menuFile__objectName)
@@ -366,6 +372,7 @@ func NewMainWindowUi() *MainWindowUi {
 	ui.menuFile.QWidget.AddAction(ui.actionOpen)
 	ui.menuFile.AddMenu(ui.menu_Recent_Files)
 	ui.menuFile.QWidget.AddAction(ui.actionClose)
+	ui.menuFile.QWidget.AddAction(ui.actionRefresh)
 	ui.menuFile.QWidget.AddAction(ui.actionSave_Image)
 	ui.menuFile.AddSeparator()
 	ui.menuFile.QWidget.AddAction(ui.action_Quit)
@@ -562,6 +569,8 @@ func (ui *MainWindowUi) Retranslate() {
 	ui.actionAbout.SetShortcut(qt.NewQKeySequence2(qt.QMainWindow_Tr("F1")))
 	ui.actionPrevious_Scene.SetText(qt.QMainWindow_Tr("Previous Scene"))
 	ui.actionNext_scene.SetText(qt.QMainWindow_Tr("Next scene"))
+	ui.actionRefresh.SetText(qt.QMainWindow_Tr("&Refresh"))
+	ui.actionRefresh.SetShortcut(qt.NewQKeySequence2(qt.QMainWindow_Tr("F5")))
 	ui.menuFile.SetTitle(qt.QMenuBar_Tr("File"))
 	ui.menu_Recent_Files.SetTitle(qt.QMenu_Tr("&Recent Files"))
 	ui.menu_Edit.SetTitle(qt.QMenuBar_Tr("&Edit"))

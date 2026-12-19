@@ -191,9 +191,11 @@ func (gui *GUI) watchCurrentDirectory() {
 	}
 }
 
-func (gui *GUI) RefreshCurrentDirectory() {
+// force: reload the image(s) regardless of Reload()'s return value,
+// for modified files (useful, in particular, for nfs mounts)
+func (gui *GUI) refreshCurrentDirectory(force bool) error {
 	if !gui.Loaded() {
-		return
+		return nil
 	}
 
 	currentName := ""
@@ -202,17 +204,21 @@ func (gui *GUI) RefreshCurrentDirectory() {
 	}
 
 	changed, err := gui.State.Archive.Reload()
-	if err != nil || !changed {
-		return
+	if err != nil {
+		return err
+	}
+	if !changed && !force {
+		return nil
 	}
 
 	if gui.State.Archive.Len() == 0 {
 		gui.Close()
 		gui.SetStatus("No images left in directory")
-		return
+		return nil
 	}
 
-	// Invalidate cached hashes because file indices may have shifted
+	// Invalidate cached hashes: file indices may have shifted, and an in-place
+	// edit can change content without changing the listing.
 	gui.State.ImageHash = make(map[int]imgdiff.Hash)
 
 	pos := -1
@@ -236,8 +242,33 @@ func (gui *GUI) RefreshCurrentDirectory() {
 	}
 
 	// Ensure directory is still being watched (in case inotify watch was cleared)
-	if dirs := gui.watcher.Directories(); len(dirs) == 0 {
-		gui.watchCurrentDirectory()
+	if gui.watcher != nil {
+		if dirs := gui.watcher.Directories(); len(dirs) == 0 {
+			gui.watchCurrentDirectory()
+		}
+	}
+
+	return nil
+}
+
+// used by fswatch
+func (gui *GUI) RefreshCurrentDirectory() {
+	gui.refreshCurrentDirectory(false)
+}
+
+// manual (force) refresh (F5)
+func (gui *GUI) Refresh() {
+	if !gui.Loaded() {
+		return
+	}
+
+	if err := gui.refreshCurrentDirectory(true); err != nil {
+		gui.ShowError("Refresh failed: " + err.Error())
+		return
+	}
+
+	if gui.Loaded() {
+		//gui.SetStatus("Refreshed")
 	}
 }
 
@@ -1189,6 +1220,9 @@ func (gui *GUI) connectMenuActions() {
 	gui.actionClose.OnTriggered(func() {
 		gui.Close()
 	})
+	gui.actionRefresh.OnTriggered(func() {
+		gui.Refresh()
+	})
 	gui.actionSave_Image.OnTriggered(func() {
 		gui.SavePNG()
 	})
@@ -1329,7 +1363,7 @@ func (gui *GUI) setupActionShortcuts() {
 	// menubar; when it's hidden in fullscreen mode those shortcuts go inactive.
 	// Promote every action to a window-wide shortcut so they still fire there.
 	actions := []*qt6.QAction{
-		gui.actionOpen, gui.actionClose, gui.actionSave_Image, gui.action_Quit,
+		gui.actionOpen, gui.actionClose, gui.actionRefresh, gui.actionSave_Image, gui.action_Quit,
 		gui.action_Preferences,
 		gui.actionShrink_large_images, gui.actionEnlarge_small_images,
 		gui.actionBest_fit, gui.actionFit_to_width,
