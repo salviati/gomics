@@ -34,7 +34,7 @@ import (
 )
 
 import (
-	_ "embed"
+	"embed"
 )
 
 //go:embed about.jpg
@@ -42,6 +42,9 @@ var about []byte
 
 //go:embed icon.png
 var icon []byte
+
+//go:embed icons/*.svg
+var toolbarIcons embed.FS
 
 type GUI struct {
 	*MainWindowUi
@@ -56,6 +59,8 @@ type GUI struct {
 	watcher          *qt6.QFileSystemWatcher
 	dirChangeTimer   *qt6.QTimer
 	cursorTimer      *qt6.QTimer
+	contextMenu      *qt6.QMenu
+	emptyContextMenu *qt6.QMenu // shown when nothing is loaded
 }
 
 var zoomLevels = []int{25, 33, 50, 66, 75, 100, 125, 150, 200, 300, 400, 800}
@@ -364,7 +369,7 @@ func (gui *GUI) LoadImage(n int) (*qt6.QImage, error) {
 		return nil, err
 	}
 
-	gui.State.ImageHash[n], _ = gui.ImageHash(n, img)
+	gui.ImageHash(n, img) // cache the hash while the image is at hand
 	return img, nil
 }
 
@@ -613,12 +618,18 @@ func (gui *GUI) SavePNG() {
 		return
 	}
 
+	// The current page may have failed to decode.
+	if gui.State.QImageL == nil {
+		gui.ShowError("No image to save")
+		return
+	}
+
 	base := filepath.Base(gui.State.ArchivePath)
 	if ext := filepath.Ext(base); len(ext) > 1 {
 		base = strings.TrimSuffix(base, ext)
 	}
 
-	pngBase := fmt.Sprintf("%s-%000d.png", base, gui.State.ArchivePos+1)
+	pngBase := fmt.Sprintf("%s-%03d.png", base, gui.State.ArchivePos+1)
 	pngPath := filepath.Join(gui.State.ConfigPath, ImageDir, pngBase)
 	ok := gui.State.QImageL.Save(pngPath)
 	if !ok {
@@ -743,8 +754,13 @@ func (gui *GUI) SetHideIdleCursor(hideIdleCursor bool) {
 func (gui *GUI) SetEmbeddedOrientation(embeddedOrientation bool) {
 	gui.Config.EmbeddedOrientation = embeddedOrientation
 	gui.PreferencesUI.EmbeddedOrientationCheckButton.SetChecked(embeddedOrientation)
-	gui.Blit()
-	gui.StatusImage()
+
+	// Orientation is applied at decode time, so the current page has to be
+	// reloaded, and hashes of differently oriented pages are stale.
+	if gui.Loaded() {
+		gui.State.ImageHash = make(map[int]imgdiff.Hash)
+		gui.setPage(gui.State.ArchivePos)
+	}
 }
 
 var cpuprofile = flag.String("cpuprofile", "", "write cpu profile `file`")
@@ -864,6 +880,8 @@ func (gui *GUI) initUI() {
 	gui.AboutUI.AboutDialog.SetWindowIcon(winIcon)
 	gui.GoToUI.Dialog.SetWindowIcon(winIcon)
 
+	gui.setupToolbarIcons()
+
 	// Status parts: one sunken cell per logical part of a status message,
 	// plus the stretch cell Set appends; a message with a different part
 	// count rebuilds the row (the four-part page status vs this single part).
@@ -885,6 +903,8 @@ func (gui *GUI) initUI() {
 	// Setup viewport input handlers
 	gui.setupViewportInput()
 
+	gui.setupContextMenu()
+
 	// Setup cursor auto-hide
 	gui.setupCursorAutoHide()
 
@@ -897,6 +917,10 @@ func (gui *GUI) initUI() {
 	// Track window maximized state across state changes
 	gui.MainWindow.OnChangeEvent(func(super func(event *qt6.QEvent), event *qt6.QEvent) {
 		super(event)
+		if event.Type() == qt6.QEvent__PaletteChange {
+			gui.setupToolbarIcons()
+			return
+		}
 		if event.Type() == qt6.QEvent__WindowStateChange {
 			isFS := gui.MainWindow.IsFullScreen()
 			if isFS != gui.Config.Fullscreen {
@@ -951,6 +975,35 @@ func (gui *GUI) initUI() {
 	gui.setupDirectoryWatcher()
 
 	gui.MainWindow.Show()
+}
+
+// setupToolbarIcons gives the archive and scene actions our own icons, since
+// themes have no names for them. They are tinted with the palette's text color
+// to suit light and dark themes, so this is called again on palette changes.
+func (gui *GUI) setupToolbarIcons() {
+	palette := gui.MainWindow.Palette()
+	normal := palette.ColorWithCr(qt6.QPalette__WindowText).Name()
+	selected := palette.ColorWithCr(qt6.QPalette__HighlightedText).Name()
+
+	for _, a := range []struct {
+		action *qt6.QAction
+		name   string
+	}{
+		{gui.actionPrevious_archive, "archive-previous"},
+		{gui.actionNext_archive, "archive-next"},
+		{gui.actionPrevious_Scene, "scene-previous"},
+		{gui.actionNext_scene, "scene-next"},
+	} {
+		svg, err := toolbarIcons.ReadFile("icons/" + a.name + ".svg")
+		if err != nil {
+			log.Println(err)
+			continue
+		}
+		// Without Qt's SVG plugin, keep the theme icon set in the .ui file.
+		if ic := tintedIcon(svg, normal, selected); ic != nil {
+			a.action.SetIcon(ic)
+		}
+	}
 }
 
 func (gui *GUI) setupDirectoryWatcher() {
@@ -1156,6 +1209,63 @@ func (gui *GUI) setupViewportInput() {
 	})
 }
 
+// setupContextMenu builds the image view's right-click menu. It shares its
+// actions and submenus with the menubar, which is hidden in fullscreen.
+func (gui *GUI) setupContextMenu() {
+	newMenu := func() *qt6.QMenu {
+		m := qt6.NewQMenu(gui.MainWindow.QWidget)
+		m.OnAboutToHide(func() {
+			gui.State.CursorLastMoved = time.Now()
+			gui.setCursorVisible(false)
+		})
+		return m
+	}
+	add := func(m *qt6.QMenu, actions ...*qt6.QAction) {
+		for _, a := range actions {
+			m.QWidget.AddAction(a)
+		}
+	}
+
+	m := newMenu()
+	add(m, gui.actionNext_page, gui.actionPrevious_page, gui.actionGo_to_page)
+	add(m.AddMenuWithTitle("Archive / Scene"),
+		gui.actionNext_archive, gui.actionPrevious_archive,
+		gui.actionNext_scene, gui.actionPrevious_Scene)
+	m.AddSeparator()
+	add(m, gui.actionBest_fit, gui.actionFit_to_width, gui.actionFit_to_height)
+	m.AddMenu(gui.menu_Zoom)
+	add(m.AddMenuWithTitle("Rotate / Flip"),
+		gui.actionRotate_0, gui.actionRotate_90, gui.actionRotate_180, gui.actionRotate_270,
+		gui.actionH_flip, gui.actionV_flip)
+	m.AddSeparator()
+	add(m, gui.actionDouble_page, gui.actionManga_mode, gui.actionFullscreen)
+	m.AddSeparator()
+	add(m, gui.actionAdd_bookmark)
+	m.AddMenu(gui.menuBookmarks)
+	m.AddSeparator()
+	add(m, gui.actionSave_Image)
+	m.AddSeparator()
+	add(m, gui.actionOpen)
+	m.AddMenu(gui.menu_Recent_Files)
+	add(m, gui.actionClose, gui.action_Quit)
+	gui.contextMenu = m
+
+	e := newMenu()
+	add(e, gui.actionOpen)
+	e.AddMenu(gui.menu_Recent_Files)
+	add(e, gui.action_Quit)
+	gui.emptyContextMenu = e
+
+	gui.Image.OnContextMenuEvent(func(_ func(event *qt6.QContextMenuEvent), event *qt6.QContextMenuEvent) {
+		menu := gui.contextMenu
+		if !gui.Loaded() {
+			menu = gui.emptyContextMenu
+		}
+		gui.setCursorVisible(true)
+		menu.Popup(event.GlobalPos())
+	})
+}
+
 func (gui *GUI) setupCursorAutoHide() {
 	gui.cursorTimer = qt6.NewQTimer()
 	gui.cursorTimer.SetInterval(250)
@@ -1193,6 +1303,7 @@ func (gui *GUI) setupPreferencesDialog() {
 	})
 	p.InterpolationComboBoxText.OnCurrentIndexChanged(func(index int) {
 		gui.Config.Interpolation = index
+		gui.Blit()
 	})
 	p.BackgroundColorButton.OnClicked(func() {
 		var init *qt6.QColor
@@ -1625,6 +1736,10 @@ func (gui *GUI) goToDialogLoadThumbnail() {
 // Bookmark action management
 
 func (gui *GUI) AddBookmark() {
+	if !gui.Loaded() {
+		return
+	}
+
 	defer gui.RebuildBookmarksMenu()
 
 	for i := range gui.Config.Bookmarks {

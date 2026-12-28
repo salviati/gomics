@@ -20,7 +20,7 @@ A Qt6 image and image archive (manga/comic/etc CBZ/ZIP archives) viewer written 
 
 ## Requirements
 
-qt6. qt6-imageformats and kimageformats for additional image format support. For compiling from source, go is also required.
+qt6 and qt6-svg. qt6-imageformats and kimageformats for additional image format support. For compiling from source, go is also required.
 
 ## Installation
 Run `./make.sh`.
@@ -33,9 +33,10 @@ Arch Linux users can alternatively install the AUR package `gomics-git`.
 
 | Key                   | Description                                        |
 |-----------------------|----------------------------------------------------|
-| Up/Down, Page Up/Down | Next/previous image                                |
+| Up/Down, Page Up/Down | Previous/next image                                |
+| Space                 | Next image                                         |
 | Left/Right            | Skip backward/forward (by configurable # of pages) |
-| Ctrl+Page Up/Down     | Next/previous archive                              |
+| Ctrl+Up/Down          | Previous/next archive                              |
 | Ctrl+Left/Right       | Previous/next scene (useful for CG archives)       |
 | Shift+Direction Keys  | Scroll the current image                           |
 | Home                  | Jump to first image                                |
@@ -46,19 +47,21 @@ Arch Linux users can alternatively install the AUR package `gomics-git`.
 | M                     | Toggle manga mode (right-to-left)                  |
 | S                     | Shrink large images                                |
 | E                     | Enlarge small images                               |
-| B, Num Pad *          | Best fit                                           |
+| B, /                  | Best fit                                           |
 | W                     | Fit to width                                       |
 | H                     | Fit to height                                      |
-| Num Pad +/-           | Manual zoom (in/out)                               |
-| O, Num Pad /          | Original size (100% zoom)                          |
+| +/-                   | Manual zoom (in/out)                               |
+| O, *                  | Original size (100% zoom)                          |
 | V                     | Vertical flip                                      |
 | Ctrl+V                | Horizontal flip                                    |
-| R                     | Rotate (counter-clockwise)                         |
-| Shift+R               | Rotate (clockwise)                                 |
+| R                     | Rotate (clockwise)                                 |
+| Shift+R               | Rotate (counter-clockwise)                         |
 | Ctrl+R                | Toggle random ordering                             |
 | Ctrl+Q                | Quit                                               |
 | Ctrl+O                | Open                                               |
-| Ctrl+S                | Save current image as                              |
+| Ctrl+C                | Close                                              |
+| F5                    | Refresh                                            |
+| Ctrl+S                | Save current image                                 |
 | Ctrl+B                | Bookmark the current image                         |
 | Ctrl+P                | Open preferences window                            |
 | F1                    | About                                              |
@@ -71,6 +74,7 @@ Arch Linux users can alternatively install the AUR package `gomics-git`.
 | Wheel         | Next/previous image      |
 | Ctrl+Wheel    | Zoom in/out              |
 | Middle button | Next archive             |
+| Right button  | Menu                     |
 
 
 ## License

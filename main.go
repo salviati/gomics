@@ -61,6 +61,7 @@ func main() {
 	}
 
 	qt6.NewQApplication(os.Args)
+	qt6.QGuiApplication_SetDesktopFileName("gomics") // matches gomics.desktop
 	gui := new(GUI)
 	gui.Init()
 

@@ -100,6 +100,7 @@ func (gui *GUI) StatusImage() {
 			left, right = right, left
 			leftIndex, rightIndex = rightIndex, leftIndex
 			leftw, rightw = rightw, leftw
+			lefth, righth = righth, lefth
 		}
 		msg = fmt.Sprintf("%d,%d/%d   |   %s (%dx%d) - %s (%dx%d)   |   %d%%", leftIndex, rightIndex, s.Archive.Len(), left, leftw, lefth, right, rightw, righth, zoom)
 		title = fmt.Sprintf("[%d,%d / %d] %s", leftIndex, rightIndex, s.Archive.Len(), s.ArchiveName)
@@ -229,12 +230,17 @@ func blitTransform(w, h int, scale float64, rotation int, hflip, vflip bool) *qt
 		t.Scale(scale, scale)
 	}
 
+	// Flips act on the screen axes, i.e. on the already rotated image.
+	rw, rh := w, h
+	if rot == 90 || rot == 270 {
+		rw, rh = h, w
+	}
 	if hflip {
-		t.Translate(float64(w), 0)
+		t.Translate(float64(rw), 0)
 		t.Scale(-1, 1)
 	}
 	if vflip {
-		t.Translate(0, float64(h))
+		t.Translate(0, float64(rh))
 		t.Scale(1, -1)
 	}
 

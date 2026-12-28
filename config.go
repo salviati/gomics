@@ -18,6 +18,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 )
 
 const (
@@ -75,19 +76,39 @@ func (c *Config) Load(path string) error {
 	return nil
 }
 
+// Save writes the config to a temporary file and renames it over path, so that
+// an interrupted or failed write can't destroy the existing config.
 func (c *Config) Save(path string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
 	data, err := json.MarshalIndent(c, "", "\t")
 	if err != nil {
 		return err
 	}
+
+	// Write through a symlinked config rather than replacing the link.
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
+
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name()) // no-op once renamed
+
 	_, err = f.Write(data)
-	return err
+	if err == nil {
+		err = f.Chmod(0644)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 func (c *Config) Defaults() {

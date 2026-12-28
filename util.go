@@ -21,6 +21,7 @@ package main
 import "C"
 
 import (
+	"bytes"
 	"runtime"
 	"runtime/debug"
 
@@ -83,6 +84,51 @@ func mustLoadQImage(data []byte) *qt6.QImage {
 	img := qt6.NewQImage()
 	if !img.LoadFromDataWithData(data) {
 		panic("failed to load image")
+	}
+	return img
+}
+
+// iconColor is the placeholder color in icons/*.svg that tintedIcon replaces.
+const iconColor = "#232629"
+
+// tintedIcon renders svg in the given colors at the usual icon sizes,
+// including 22 px at common display scales, so that they stay crisp. It returns
+// nil if Qt cannot decode SVG.
+func tintedIcon(svg []byte, normal, selected string) *qt6.QIcon {
+	ic := qt6.NewQIcon()
+	for _, c := range []struct {
+		color string
+		mode  qt6.QIcon__Mode
+	}{
+		{normal, qt6.QIcon__Normal},
+		{selected, qt6.QIcon__Selected},
+	} {
+		data := bytes.ReplaceAll(svg, []byte(iconColor), []byte(c.color))
+		for _, size := range []int{16, 22, 24, 28, 32, 33, 44, 48, 64, 66} {
+			img := renderSVG(data, size)
+			if img == nil {
+				return nil
+			}
+			pix := qt6.QPixmap_FromImage(img)
+			ic.AddPixmap2(pix, c.mode)
+			deleteQPixmap(pix)
+			deleteQImage(img)
+		}
+	}
+	return ic
+}
+
+func renderSVG(data []byte, size int) *qt6.QImage {
+	buf := qt6.NewQBuffer()
+	defer buf.Delete()
+	buf.SetData(data)
+	reader := qt6.NewQImageReader2(buf.QIODevice)
+	defer reader.Delete()
+	reader.SetFormat([]byte("svg"))
+	reader.SetScaledSize(qt6.NewQSize2(size, size))
+	img := reader.Read()
+	if img == nil || img.Width() <= 0 {
+		return nil
 	}
 	return img
 }

@@ -76,12 +76,15 @@ func (gui *GUI) NextPage() {
 	}
 
 	n := 1
-	if gui.Config.DoublePage && gui.forceSinglePage() == false && gui.State.Archive.Len() > gui.State.ArchivePos+2 {
+	if gui.Config.DoublePage && gui.forceSinglePage() == false {
 		n = 2
 	}
 
-	if gui.Config.Seamless && gui.State.Archive.Len()-gui.State.ArchivePos <= n {
-		gui.NextArchive()
+	// Everything up to the last page is already on screen.
+	if gui.State.ArchivePos+n >= gui.State.Archive.Len() {
+		if gui.Config.Seamless {
+			gui.NextArchive()
+		}
 		return
 	}
 
@@ -121,95 +124,74 @@ func (gui *GUI) ImageHash(n int, pixbuf *qt6.QImage) (imgdiff.Hash, bool) {
 		defer deleteQImage(pixbuf)
 	}
 
-	return imgdiff.Hash(imgdiff.DHash(pixbuf)), true
+	hash := imgdiff.DHash(pixbuf)
+	gui.State.ImageHash[n] = hash
+	return hash, true
 }
 
-func (gui *GUI) NextScene() {
-	if !gui.Loaded() {
+func (gui *GUI) NextScene()     { gui.stepScene(1) }
+func (gui *GUI) PreviousScene() { gui.stepScene(-1) }
+
+// stepScene goes to the nearest page in direction dir (+1 or -1) that starts a
+// different scene, i.e. whose hash differs enough from the current page's.
+func (gui *GUI) stepScene(dir int) {
+	if !gui.Loaded() || gui.State.QImageL == nil {
 		return
 	}
 
-	if gui.State.QImageL == nil {
-		return
+	pos := gui.State.ArchivePos
+	remaining := pos
+	if dir > 0 {
+		remaining = gui.State.Archive.Len() - 1 - pos
 	}
+
 	hash := imgdiff.DHash(gui.State.QImageL)
-
-	dn := gui.Config.SceneScanSkip
-	if gui.State.Archive.Len()-1-gui.State.ArchivePos <= dn {
-		dn = 1
-	}
-
-	for n := gui.State.ArchivePos + 1; n < gui.State.Archive.Len(); n += dn {
-		h, ok := gui.ImageHash(n, nil)
-		if !ok {
-			return
-		}
-		distance := float32(imgdiff.Distance(imgdiff.Hash(hash), h)) / 64
-
-		if distance > gui.Config.ImageDiffThres {
-			if dn == 1 || n == gui.State.ArchivePos+1 {
-				gui.setPage(n)
-				return
-			}
-
-			for l := n - 1; l >= gui.State.ArchivePos+1; l-- {
-				h, ok := gui.ImageHash(l, nil)
-				if !ok {
-					return
-				}
-				d := float32(imgdiff.Distance(imgdiff.Hash(hash), h)) / 64
-				if d <= gui.Config.ImageDiffThres {
-					gui.setPage(l + 1)
-					return
-				}
-			}
-			return
-		}
+	off := findScene(remaining, gui.Config.SceneScanSkip, func(off int) (differs, ok bool) {
+		h, ok := gui.ImageHash(pos+dir*off, nil)
+		return float32(imgdiff.Distance(hash, h))/64 > gui.Config.ImageDiffThres, ok
+	})
+	if off > 0 {
+		gui.setPage(pos + dir*off)
 	}
 }
 
-func (gui *GUI) PreviousScene() {
-	if !gui.Loaded() {
-		return
+// findScene returns the offset (1..remaining) of the next scene change, or 0 if
+// there is none or a page can't be read. It samples every skip-th page, always
+// including the last one, then walks back from the first page that differs to
+// the start of its scene.
+func findScene(remaining, skip int, differs func(off int) (differs, ok bool)) int {
+	if skip < 1 || remaining <= skip {
+		skip = 1
 	}
 
-	if gui.State.QImageL == nil {
-		return
-	}
-	hash := imgdiff.DHash(gui.State.QImageL)
-
-	dn := gui.Config.SceneScanSkip
-	if gui.State.ArchivePos <= dn {
-		dn = 1
-	}
-
-	for n := gui.State.ArchivePos - 1; n >= 0; n -= dn {
-		h, ok := gui.ImageHash(n, nil)
+	same := 0 // farthest sampled offset known to be in the current scene
+	for same < remaining {
+		off := 1
+		if same > 0 {
+			off = min(same+skip, remaining)
+		}
+		d, ok := differs(off)
 		if !ok {
-			return
+			return 0
 		}
-		distance := float32(imgdiff.Distance(imgdiff.Hash(hash), h)) / 64
-
-		if distance > gui.Config.ImageDiffThres {
-			if dn == 1 || n == gui.State.ArchivePos-1 {
-				gui.setPage(n)
-				return
-			}
-
-			for l := n + 1; l <= gui.State.ArchivePos-1; l++ {
-				h, ok := gui.ImageHash(l, nil)
-				if !ok {
-					return
-				}
-				d := float32(imgdiff.Distance(imgdiff.Hash(hash), h)) / 64
-				if d <= gui.Config.ImageDiffThres {
-					gui.setPage(l - 1)
-					return
-				}
-			}
-			return
+		if !d {
+			same = off
+			continue
 		}
+
+		for off-1 > same {
+			d, ok := differs(off - 1)
+			if !ok {
+				return 0
+			}
+			if !d {
+				break
+			}
+			off--
+		}
+		return off
 	}
+	return 0
 }
 
 // NextArchive loads the archive after the current one in its directory.

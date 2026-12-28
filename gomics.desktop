@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Gomics
+GenericName=Comic Viewer
+Comment=View comic archives and images
+Exec=gomics %f
+Icon=gomics
+Categories=Qt;Graphics;Viewer;
+Keywords=comic;manga;cbz;image;
+MimeType=application/vnd.comicbook+zip;application/x-cbz;image/png;image/jpeg;image/gif;image/bmp;image/webp;image/avif;image/jxl;image/tiff;
