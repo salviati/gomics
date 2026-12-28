@@ -956,6 +956,7 @@ func (gui *GUI) initUI() {
 	gui.syncUI()
 
 	// Rebuild bookmarks and recent files (runtime QActions)
+	fitMenuToScreen(gui.menuBookmarks)
 	gui.RebuildBookmarksMenu()
 	gui.menu_Recent_Files.QWidget.RemoveAction(gui.action_no_recent_items)
 	gui.buildRecentFilesMenu()
@@ -1263,6 +1264,22 @@ func (gui *GUI) setupContextMenu() {
 		}
 		gui.setCursorVisible(true)
 		menu.Popup(event.GlobalPos())
+	})
+}
+
+// fitMenuToScreen lets the Wayland compositor shrink menu to the space it has.
+// Wayland doesn't tell clients about panels, so Qt makes a long menu as tall as
+// the whole screen. The compositor then moves it clear of the panel, pushing the
+// first items off the top of the screen where scrolling can't reach them.
+// Other platforms ignore this property.
+func fitMenuToScreen(menu *qt6.QMenu) {
+	// xdg_positioner.constraint_adjustment: Qt's default, plus resize_y
+	const slideX, slideY, flipY, resizeY = 1, 2, 8, 32
+
+	menu.OnAboutToShow(func() {
+		menu.WinId() // creates the window handle
+		menu.WindowHandle().SetProperty("_q_waylandPopupConstraintAdjustment",
+			qt6.NewQVariant5(slideX|slideY|flipY|resizeY))
 	})
 }
 
