@@ -18,12 +18,18 @@ package archive
 import (
 	"archive/zip"
 	"errors"
+	"fmt"
 	"github.com/mappu/miqt/qt6"
 	"io"
 	"path/filepath"
 	"sort"
 	"strings"
 )
+
+// A comic page image is orders of magnitude smaller than this. The cap keeps
+// a hostile archive whose header lies about its uncompressed size (zip64
+// allows 2^64-1) from crashing the reader in make().
+const maxImageEntryBytes = 1 << 29 // 512 MiB
 
 type Zip struct {
 	files  []*zip.File // File elements sorted by their Names
@@ -88,9 +94,15 @@ func (ar *Zip) Load(i int, autorotate bool) (*qt6.QImage, error) {
 
 	defer f.Close()
 
-	data := make([]byte, ar.files[i].UncompressedSize64)
-	if _, err := io.ReadFull(f, data); err != nil {
+	// Never trust the entry's declared UncompressedSize64: a hostile archive
+	// can claim 2^64-1 and crash make() before a single byte is read. Read
+	// bounded instead.
+	data, err := io.ReadAll(io.LimitReader(f, maxImageEntryBytes+1))
+	if err != nil {
 		return nil, err
+	}
+	if int64(len(data)) > maxImageEntryBytes {
+		return nil, fmt.Errorf("%s: image entry exceeds %d bytes", ar.name, maxImageEntryBytes)
 	}
 
 	return LoadQImage(data, filepath.Ext(ar.files[i].Name), autorotate)
